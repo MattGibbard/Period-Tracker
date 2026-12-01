@@ -1,0 +1,27 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "bloom",
+  "main": "src/worker/index.ts",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  // Wrangler creates this database on the first deploy and fills in its id.
+  // The app creates its own tables, so there are no migrations to run.
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "bloom"
+    }
+  ],
+  // Checks every 15 minutes whether a reminder is due.
+  "triggers": {
+    "crons": ["*/15 * * * *"]
+  },
+  "observability": {
+    "enabled": true
+  }
+}
