@@ -72,6 +72,8 @@
 
 * { box-sizing: border-box; }
 html, body { margin: 0; background: var(--bg); }
+/* Stops double-tap zoom on phones (taps also respond without delay). Pinch zoom still works. */
+html, body, * { touch-action: manipulation; }
 body {
   font-family: 'Nunito Variable', 'Nunito', system-ui, sans-serif;
   color: var(--ink);
