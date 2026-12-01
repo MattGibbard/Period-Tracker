@@ -3,6 +3,7 @@ import { plural } from '../../shared/cycle';
 import type { Settings } from '../../shared/types';
 import type { Ctx } from '../App';
 import { enablePush, sendTestPush } from '../push';
+import { getTheme, setTheme, type ThemeChoice } from '../theme';
 import { getSyncInfo, signOut, syncNow, updateSettings } from '../store';
 
 type BoolKey = { [K in keyof Settings]: Settings[K] extends boolean ? K : never }[keyof Settings];
@@ -34,6 +35,7 @@ export function SettingsScreen({ ctx }: { ctx: Ctx }) {
   const { D, S } = ctx;
   const [name, setName] = useState(S.name);
   const [busy, setBusy] = useState(false);
+  const [theme, setThemeState] = useState<ThemeChoice>(getTheme());
   const sync = getSyncInfo();
 
   const tg = (key: BoolKey, label: string, sub: string) => (
@@ -104,6 +106,16 @@ export function SettingsScreen({ ctx }: { ctx: Ctx }) {
             <button class={`seg${S.unit === 'C' ? ' on' : ''}`} aria-pressed={S.unit === 'C'} onClick={() => updateSettings({ unit: 'C' })}>°C</button>
             <button class={`seg${S.unit === 'F' ? ' on' : ''}`} aria-pressed={S.unit === 'F'} onClick={() => updateSettings({ unit: 'F' })}>°F</button>
           </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2 class="h2">Appearance</h2>
+        <p class="small muted" style={{ marginTop: '4px' }}>Just for this device</p>
+        <div class="seg-wrap" style={{ marginTop: '12px' }} role="group" aria-label="Appearance">
+          {([['auto', 'Automatic'], ['light', 'Light'], ['dark', 'Dark']] as [ThemeChoice, string][]).map(([v, label]) => (
+            <button class={`seg${theme === v ? ' on' : ''}`} aria-pressed={theme === v} onClick={() => { setTheme(v); setThemeState(v); }}>{label}</button>
+          ))}
         </div>
       </section>
 

@@ -4,7 +4,7 @@ import type { Ctx } from '../App';
 import { IconDrop, IconPlus, IconSliders, IconTarget } from '../icons';
 
 const RING: Record<DayType, string> = {
-  spotting: '#EFE6EA', period: '#C23B5C', predicted: '#F2C4D0', fertile: '#BFDDEB', ovulation: '#2F6F8F', low: '#EFE6EA',
+  spotting: 'var(--ring-low)', period: 'var(--rose)', predicted: 'var(--ring-pred)', fertile: 'var(--ring-fert)', ovulation: 'var(--sky)', low: 'var(--ring-low)',
 };
 
 function greeting(name: string) {

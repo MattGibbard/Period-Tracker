@@ -6,6 +6,15 @@
   <title>Bloom</title>
   <meta name="description" content="Bloom, a private period tracker.">
   <meta name="theme-color" content="#FBF5F3">
+  <script>
+    // Set the theme before first paint so a dark-mode phone never flashes white.
+    try {
+      var t = localStorage.getItem('bloom:theme');
+      var dark = t === 'dark' || (t !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
+      if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t;
+      document.querySelector('meta[name="theme-color"]').setAttribute('content', dark ? '#17121A' : '#FBF5F3');
+    } catch (e) {}
+  </script>
   <meta name="robots" content="noindex">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
