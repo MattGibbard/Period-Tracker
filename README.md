@@ -8,8 +8,9 @@ A private period tracker that installs on your phone's home screen (a PWA). It w
 - **Calendar:** month view with periods, predictions, fertile days and ovulation. Tap any past day to log it.
 - **Log:** flow, spotting colour, sex, mood, symptoms, cervical mucus, basal temperature, energy, sleep and notes.
 - **Add a past period:** enter a start date, length and flow to back-fill your history quickly.
-- **Settings:** tracking options, °C/°F, reminders, discreet notifications, sync status and sign out.
-- **Sync:** every change is saved on the device first and sent to the server when online. If two devices edit the same day, the most recent edit wins.
+- **Settings:** tracking options, °C/°F, appearance, reminders, discreet notifications, sync status and sign out.
+- **Sync:** every change is saved on the device first and sent to the server when online. Changes merge field by field: if one device logs mood and another logs temperature for the same day, both are kept. Only when two devices change the same field does the newer edit win.
+- **Dark mode:** follows the phone's light or dark setting, or can be fixed to light or dark per device in Settings.
 - **Reminders:** period due (2 days before, 9:00), daily check-in (20:00, skipped if you've already logged that day) and pill (a time you choose). They are sent as web push notifications to every device where reminders are switched on.
 - **Sign-in:** one shared passphrase. Each device stays signed in for about a year. Changing the passphrase signs every device out.
 

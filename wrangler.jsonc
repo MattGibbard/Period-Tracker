@@ -21,6 +21,8 @@
   "triggers": {
     "crons": ["*/15 * * * *"]
   },
+  // Lets Cloudflare build a preview of each pull request.
+  "previews": {},
   "observability": {
     "enabled": true
   }

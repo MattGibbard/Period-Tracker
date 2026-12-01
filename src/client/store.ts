@@ -1,20 +1,22 @@
 import { clean } from '../shared/cycle';
+import { merge, stampsOf, type Stamped } from '../shared/merge';
 import type { DayEntry, Logs, Settings, SyncRequest, SyncResponse } from '../shared/types';
 import { DEFAULT_SETTINGS } from '../shared/types';
 
 /*
  * Local-first store. Every change is saved on this device straight away and
  * queued; the queue is sent to the server whenever there is a connection.
- * Each day (and the settings) carries the time it was last edited, and the
- * newest edit wins when two devices changed the same thing.
+ * Each field of a day (and of the settings) carries the time it was last
+ * edited, so edits to different fields on different devices are all kept,
+ * and only a field changed on two devices is decided by the newer edit.
  */
 
-type Rec = { data: DayEntry; updatedAt: number };
+type Rec = Stamped<DayEntry>;
 export type AuthState = 'checking' | 'signed-in' | 'signed-out' | 'not-configured';
 
 interface Persisted {
   days: Record<string, Rec>;
-  settings: { data: Settings; updatedAt: number };
+  settings: Stamped<Settings>;
   pendingDays: string[];
   pendingSettings: boolean;
   rev: number;
@@ -22,6 +24,8 @@ interface Persisted {
 }
 
 const KEY = 'bloom:v1';
+/** Matches the server's limit on days per request. */
+const CHUNK = 25;
 
 function load(): Persisted {
   try {
@@ -38,7 +42,8 @@ function load(): Persisted {
 function fresh(): Persisted {
   let tz = DEFAULT_SETTINGS.tz;
   try { tz = Intl.DateTimeFormat().resolvedOptions().timeZone || tz; } catch { /* keep default */ }
-  return { days: {}, settings: { data: { ...DEFAULT_SETTINGS, tz }, updatedAt: 0 }, pendingDays: [], pendingSettings: false, rev: 0, lastSync: null };
+  // No stamps yet, so anything already on the server wins over these defaults.
+  return { days: {}, settings: { data: { ...DEFAULT_SETTINGS, tz }, updatedAt: 0, ts: {} }, pendingDays: [], pendingSettings: false, rev: 0, lastSync: null };
 }
 
 let P = load();
@@ -76,34 +81,46 @@ export function getSyncInfo() {
   return { syncing, offline, lastSync: P.lastSync, pending: P.pendingDays.length + (P.pendingSettings ? 1 : 0) };
 }
 
-export function updateDay(date: string, patch: Partial<Record<keyof DayEntry, unknown>>) {
-  const cur = P.days[date]?.data || {};
-  P.days[date] = { data: clean({ ...cur, ...patch } as DayEntry), updatedAt: Date.now() };
-  if (!P.pendingDays.includes(date)) P.pendingDays.push(date);
+/** New record with a fresh stamp on every field whose value changed. */
+function restamp<T extends object>(prev: Stamped<T> | undefined, next: T, now: number): Stamped<T> {
+  const ts = { ...(prev ? stampsOf(prev) : {}) };
+  const before = (prev?.data || {}) as Record<string, unknown>;
+  const after = next as Record<string, unknown>;
+  for (const k of new Set([...Object.keys(before), ...Object.keys(after)])) {
+    if (JSON.stringify(before[k]) !== JSON.stringify(after[k])) ts[k] = now;
+  }
+  const all = Object.values(ts);
+  return { data: next, ts, updatedAt: all.length ? Math.max(...all) : now };
+}
+
+function changed() {
   logsCache = null;
   persist();
   emit();
   scheduleSync();
+}
+
+export function updateDay(date: string, patch: Partial<Record<keyof DayEntry, unknown>>) {
+  const prev = P.days[date];
+  P.days[date] = restamp(prev, clean({ ...(prev?.data || {}), ...patch } as DayEntry), Date.now());
+  if (!P.pendingDays.includes(date)) P.pendingDays.push(date);
+  changed();
 }
 
 export function setDays(dates: string[], make: (cur: DayEntry) => DayEntry) {
   const now = Date.now();
   for (const date of dates) {
-    P.days[date] = { data: clean(make(P.days[date]?.data || {})), updatedAt: now };
+    const prev = P.days[date];
+    P.days[date] = restamp(prev, clean(make(prev?.data || {})), now);
     if (!P.pendingDays.includes(date)) P.pendingDays.push(date);
   }
-  logsCache = null;
-  persist();
-  emit();
-  scheduleSync();
+  changed();
 }
 
 export function updateSettings(patch: Partial<Settings>) {
-  P.settings = { data: { ...P.settings.data, ...patch }, updatedAt: Date.now() };
+  P.settings = restamp(P.settings, { ...P.settings.data, ...patch }, Date.now());
   P.pendingSettings = true;
-  persist();
-  emit();
-  scheduleSync();
+  changed();
 }
 
 // ---------- server ----------
@@ -118,49 +135,62 @@ let inflight: Promise<void> | null = null;
 export function syncNow(): Promise<void> {
   if (inflight) return inflight.then(() => syncNow());
   if (auth !== 'signed-in') return Promise.resolve();
-  inflight = doSync().finally(() => { inflight = null; });
+  inflight = syncAll().finally(() => { inflight = null; });
   return inflight;
 }
 
-async function doSync() {
-  const sentDays = P.pendingDays.slice();
-  const sentAt: Record<string, number> = {};
-  const body: SyncRequest = {
-    since: P.rev,
-    days: sentDays.filter(d => P.days[d]).map(d => { sentAt[d] = P.days[d].updatedAt; return { date: d, data: P.days[d].data, updatedAt: P.days[d].updatedAt }; }),
-  };
-  const settingsAt = P.settings.updatedAt;
-  if (P.pendingSettings) body.settings = P.settings;
-
+async function syncAll() {
   syncing = true;
   emit();
   try {
+    // Send the queue in chunks; stop at the first failure and retry later.
+    for (let i = 0; i < 200; i++) {
+      const more = await syncChunk();
+      if (!more) break;
+    }
+  } finally {
+    syncing = false;
+    emit();
+  }
+}
+
+/** Sends one chunk of queued changes and merges in what the server has. Returns true if more is queued. */
+async function syncChunk(): Promise<boolean> {
+  const sentDays = P.pendingDays.slice(0, CHUNK).filter(d => P.days[d]);
+  const sentAt: Record<string, number> = {};
+  const body: SyncRequest = {
+    since: P.rev,
+    days: sentDays.map(d => { const r = P.days[d]; sentAt[d] = r.updatedAt; return { date: d, data: r.data, updatedAt: r.updatedAt, ts: stampsOf(r) }; }),
+  };
+  const settingsAt = P.settings.updatedAt;
+  if (P.pendingSettings) body.settings = { ...P.settings, ts: stampsOf(P.settings) };
+
+  try {
     const res = await fetch('/api/sync', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), credentials: 'same-origin' });
-    if (res.status === 401) { auth = 'signed-out'; return; }
+    if (res.status === 401) { auth = 'signed-out'; return false; }
     if (!res.ok) throw new Error('sync ' + res.status);
     const data = (await res.json()) as SyncResponse;
     offline = false;
 
     // Anything edited while the request was in flight stays queued.
-    P.pendingDays = P.pendingDays.filter(d => !(d in sentAt) || P.days[d]?.updatedAt !== sentAt[d]);
+    const sent = new Set(sentDays);
+    P.pendingDays = P.pendingDays.filter(d => !sent.has(d) || P.days[d]?.updatedAt !== sentAt[d]);
     if (P.pendingSettings && P.settings.updatedAt === settingsAt) P.pendingSettings = false;
 
-    for (const d of data.days) {
-      const local = P.days[d.date];
-      if (!local || d.updatedAt >= local.updatedAt) P.days[d.date] = { data: d.data, updatedAt: d.updatedAt };
-    }
-    if (data.settings && data.settings.updatedAt >= P.settings.updatedAt) {
-      P.settings = { data: { ...DEFAULT_SETTINGS, ...data.settings.data }, updatedAt: data.settings.updatedAt };
+    for (const { date, ...rec } of data.days) P.days[date] = merge(P.days[date], rec);
+    if (data.settings) {
+      const m = merge(P.settings, data.settings);
+      P.settings = { ...m, data: { ...DEFAULT_SETTINGS, ...m.data } };
     }
     P.rev = Math.max(P.rev, data.rev);
     P.lastSync = Date.now();
     logsCache = null;
     persist();
+    emit();
+    return P.pendingDays.length > 0 && sentDays.length > 0;
   } catch {
     offline = true;
-  } finally {
-    syncing = false;
-    emit();
+    return false;
   }
 }
 

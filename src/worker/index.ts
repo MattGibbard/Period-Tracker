@@ -1,6 +1,6 @@
 import type { SyncRequest } from '../shared/types';
 import { isSignedIn, login, logout } from './auth';
-import { ensureSchema, sync, type Env } from './db';
+import { ensureSchema, MAX_DAYS_PER_SYNC, sync, type Env } from './db';
 import { runReminders, saveSubscription, sendTest, vapidKeys } from './reminders';
 
 const json = (data: unknown, status = 200) =>
@@ -20,9 +20,9 @@ async function api(req: Request, env: Env, path: string): Promise<Response> {
 
   if (path === '/api/sync' && req.method === 'POST') {
     const body = (await req.json()) as SyncRequest;
-    if (!Array.isArray(body.days) || body.days.length > 5000) return json({ error: 'bad_request' }, 400);
+    if (!Array.isArray(body.days) || body.days.length > MAX_DAYS_PER_SYNC) return json({ error: 'bad_request' }, 400);
     for (const d of body.days) {
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(d.date) || typeof d.updatedAt !== 'number' || typeof d.data !== 'object') return json({ error: 'bad_request' }, 400);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(d.date) || typeof d.updatedAt !== 'number' || typeof d.data !== 'object' || (d.ts != null && typeof d.ts !== 'object')) return json({ error: 'bad_request' }, 400);
     }
     return json(await sync(env.DB, body));
   }

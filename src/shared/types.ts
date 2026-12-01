@@ -55,23 +55,34 @@ export const DEFAULT_SETTINGS: Settings = {
   tz: 'Europe/London',
 };
 
+/** When each field was last changed (client clock, ms). A cleared field keeps its stamp. */
+export type Stamps = Record<string, number>;
+
 /** A day row as it travels between device and server. */
 export interface SyncDay {
   date: string;
   data: DayEntry;
-  /** Client clock (ms) of the last edit. The newest edit wins. */
+  /** Newest field stamp, kept for quick comparisons. */
   updatedAt: number;
+  /** Per-field edit times. Older clients may leave this out. */
+  ts?: Stamps;
+}
+
+export interface SyncSettings {
+  data: Settings;
+  updatedAt: number;
+  ts?: Stamps;
 }
 
 export interface SyncRequest {
   /** Highest server revision this device has seen. */
   since: number;
   days: SyncDay[];
-  settings?: { data: Settings; updatedAt: number };
+  settings?: SyncSettings;
 }
 
 export interface SyncResponse {
   rev: number;
   days: SyncDay[];
-  settings?: { data: Settings; updatedAt: number };
+  settings?: SyncSettings;
 }
