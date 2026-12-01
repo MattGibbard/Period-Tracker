@@ -148,8 +148,11 @@ export function Log({ ctx }: { ctx: Ctx }) {
           onInput={ev => upd({ notes: (ev.target as HTMLTextAreaElement).value || null })} />
       </section>
 
-      <button class="btn-primary" style={{ padding: '16px' }}
-        onClick={() => { ctx.go('today'); ctx.flash(lk === tk ? 'Today’s log saved' : 'Saved for ' + fmt(ld)); }}>Save</button>
+      <div>
+        <button class="btn-primary" style={{ padding: '16px' }} aria-describedby="autosave-note"
+          onClick={() => { ctx.go('today'); ctx.flash(lk === tk ? 'Today’s log saved' : 'Saved for ' + fmt(ld)); }}>Done</button>
+        <p id="autosave-note" class="small muted" style={{ marginTop: '8px', textAlign: 'center' }}>Changes are always saved automatically.</p>
+      </div>
     </div>
   );
 }
