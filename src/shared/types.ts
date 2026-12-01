@@ -1,0 +1,77 @@
+export type Flow = 'Spotting' | 'Light' | 'Medium' | 'Heavy';
+
+/** Everything logged for one calendar day. Missing fields mean "not logged". */
+export interface DayEntry {
+  flow?: Flow;
+  spotColor?: string;
+  sex?: 'Protected' | 'Unprotected';
+  mood?: string[];
+  symptoms?: string[];
+  mucus?: string;
+  energy?: 'Low' | 'Medium' | 'High';
+  /** Basal temperature, always stored in °C. */
+  temp?: number;
+  /** Hours of sleep. */
+  sleep?: number;
+  notes?: string;
+}
+
+/** Day entries keyed by local date, "YYYY-MM-DD". */
+export type Logs = Record<string, DayEntry>;
+
+export interface Settings {
+  name: string;
+  /** Fallback cycle length until two periods are logged. */
+  cycleLength: number;
+  /** Fallback period length until a period is logged. */
+  periodLength: number;
+  trackTemp: boolean;
+  unit: 'C' | 'F';
+  showFertile: boolean;
+  showPredictions: boolean;
+  remindPeriod: boolean;
+  remindLog: boolean;
+  remindPill: boolean;
+  /** Local time for the pill reminder, "HH:MM". */
+  pillTime: string;
+  discreet: boolean;
+  /** IANA time zone used for reminders, e.g. "Europe/London". */
+  tz: string;
+}
+
+export const DEFAULT_SETTINGS: Settings = {
+  name: '',
+  cycleLength: 28,
+  periodLength: 5,
+  trackTemp: true,
+  unit: 'C',
+  showFertile: true,
+  showPredictions: true,
+  remindPeriod: false,
+  remindLog: false,
+  remindPill: false,
+  pillTime: '08:00',
+  discreet: true,
+  tz: 'Europe/London',
+};
+
+/** A day row as it travels between device and server. */
+export interface SyncDay {
+  date: string;
+  data: DayEntry;
+  /** Client clock (ms) of the last edit. The newest edit wins. */
+  updatedAt: number;
+}
+
+export interface SyncRequest {
+  /** Highest server revision this device has seen. */
+  since: number;
+  days: SyncDay[];
+  settings?: { data: Settings; updatedAt: number };
+}
+
+export interface SyncResponse {
+  rev: number;
+  days: SyncDay[];
+  settings?: { data: Settings; updatedAt: number };
+}
