@@ -14,7 +14,11 @@ export interface DayEntry {
   /** Hours of sleep. */
   sleep?: number;
   notes?: string;
+  /** Pregnancy symptoms and how bad each one was: 1 mild, 2 moderate, 3 severe. */
+  pregSymptoms?: Record<string, Severity>;
 }
+
+export type Severity = 1 | 2 | 3;
 
 /** Day entries keyed by local date, "YYYY-MM-DD". */
 export type Logs = Record<string, DayEntry>;
@@ -37,6 +41,15 @@ export interface Settings {
   discreet: boolean;
   /** IANA time zone used for reminders, e.g. "Europe/London". */
   tz: string;
+  /** First day of the last period before the pregnancy, "YYYY-MM-DD". Empty when not tracking a pregnancy. */
+  pregStart: string;
+  /** Day the pregnancy ended, "YYYY-MM-DD". Empty while the pregnancy is ongoing. */
+  pregEnd: string;
+  /** Optional outcome given when the pregnancy ended. */
+  pregOutcome: '' | 'birth' | 'loss';
+  /** Symptoms added by hand, offered alongside the preset list. */
+  pregCustom: string[];
+  remindPregWeek: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -53,6 +66,11 @@ export const DEFAULT_SETTINGS: Settings = {
   pillTime: '08:00',
   discreet: true,
   tz: 'Europe/London',
+  pregStart: '',
+  pregEnd: '',
+  pregOutcome: '',
+  pregCustom: [],
+  remindPregWeek: false,
 };
 
 /** When each field was last changed (client clock, ms). A cleared field keeps its stamp. */

@@ -2,12 +2,15 @@ import { cToUnit, dn, DS, ENERGY, FLOWS, fmt, fmtLong, kd, MOODS, MUCUS, SEX, SP
 import type { DayEntry } from '../../shared/types';
 import type { Ctx } from '../App';
 import { IconDrop, IconThermo } from '../icons';
+import { isPregLogDay } from '../../shared/pregnancy';
 import { getLogs, updateDay } from '../store';
+import { PregnancyLog } from './PregnancyLog';
 
 export function Log({ ctx }: { ctx: Ctx }) {
   const { D, S, t, tk, logs, logKey: lk } = ctx;
   const e: DayEntry = logs[lk] || {};
   const ld = dn(lk);
+  if (isPregLogDay(S, ld)) return <PregnancyLog ctx={ctx} ld={ld} />;
   const upd = (patch: Partial<Record<keyof DayEntry, unknown>>) => updateDay(lk, patch);
   const tgl = (f: 'mood' | 'symptoms', v: string) => {
     const a = (e[f] || []).slice();

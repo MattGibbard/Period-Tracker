@@ -1,5 +1,6 @@
 import { useState } from 'preact/hooks';
 import { dn, dnFromYMD, fmt, fmtLong, kd, ML, summary, TYPE_LABEL, ymd, type DayType } from '../../shared/cycle';
+import { inPregnancy, pregDay, weeksDays } from '../../shared/pregnancy';
 import type { Ctx } from '../App';
 import { IconChevron, IconHeart } from '../icons';
 
@@ -27,14 +28,20 @@ export function Calendar({ ctx }: { ctx: Ctx }) {
   const selType = D.typeOf(selD);
   const selFuture = selD > t;
   const selCd = D.hasData ? D.cycleDayOf(selD) : null;
+  const selPreg = inPregnancy(S, selD) || selType === 'due' ? pregDay(S.pregStart, selD) : null;
   let selLabel = TYPE_LABEL[selType];
   if (selType === 'spotting') selLabel = 'Spotting' + (selE?.spotColor ? ' · ' + selE.spotColor.toLowerCase() : '');
   else if (selType === 'period' && selE?.flow) selLabel += ' · ' + selE.flow.toLowerCase() + ' flow';
-  const selItems = summary(selE, S.unit).filter(x => !/flow$|^Spotting/.test(x));
+  const selItems = summary(selE, S.unit).filter(x => !/flow$|^Spotting( · [^·]+)?$/.test(x));
 
+  const pregnant = D.preg === 'pregnant';
   const legend: [DayType, string][] = ([
-    ['period', 'Period'], ['spotting', 'Spotting'], ['predicted', 'Predicted'], ['fertile', 'Fertile'], ['ovulation', 'Ovulation'], ['low', 'Lower chance'],
-  ] as [DayType, string][]).filter(([k]) => (S.showFertile || (k !== 'fertile' && k !== 'ovulation')) && (S.showPredictions || k !== 'predicted'));
+    ['period', 'Period'], ['spotting', 'Spotting'], ['predicted', 'Predicted'], ['fertile', 'Fertile'], ['ovulation', 'Ovulation'],
+    ['pregnancy', 'Pregnancy'], ['due', 'Due date'], ['low', pregnant ? 'Other days' : 'Lower chance'],
+  ] as [DayType, string][]).filter(([k]) => (S.showFertile || (k !== 'fertile' && k !== 'ovulation'))
+    && (S.showPredictions || k !== 'predicted')
+    && (!pregnant || (k !== 'predicted' && k !== 'fertile' && k !== 'ovulation'))
+    && (k !== 'pregnancy' || !!S.pregStart) && (k !== 'due' || pregnant));
 
   return (
     <div class="screen">
@@ -76,7 +83,8 @@ export function Calendar({ ctx }: { ctx: Ctx }) {
         <div class="row" style={{ alignItems: 'flex-start', gap: '10px' }}>
           <div>
             <h2 style={{ fontSize: '18px', fontWeight: 900 }}>{sel === tk ? 'Today · ' + fmt(selD) : fmtLong(selD) + (ymd(selD).y !== now.y ? ' ' + ymd(selD).y : '')}</h2>
-            {selCd != null && <p class="small muted" style={{ marginTop: '2px', fontWeight: 700 }}>Cycle day {selCd}</p>}
+            {selPreg ? <p class="small muted" style={{ marginTop: '2px', fontWeight: 700 }}>{weeksDays(selPreg.days)} pregnant</p>
+              : selCd != null && <p class="small muted" style={{ marginTop: '2px', fontWeight: 700 }}>Cycle day {selCd}</p>}
           </div>
           <span class={`badge ${selType}`}>{selLabel}</span>
         </div>
@@ -85,9 +93,9 @@ export function Calendar({ ctx }: { ctx: Ctx }) {
           {!selItems.length && !selE?.flow && <span style={{ fontSize: '14px' }} class="muted">Nothing logged for this day.</span>}
         </div>
         {!selFuture && <button class="btn-primary" onClick={() => ctx.openLog(sel)}>Log this day</button>}
-        {selFuture && <p class="muted" style={{ fontSize: '14px', fontWeight: 600 }}>This is a prediction. You can log once the day arrives.</p>}
+        {selFuture && <p class="muted" style={{ fontSize: '14px', fontWeight: 600 }}>{D.preg === 'none' ? 'This is a prediction. ' : ''}You can log once the day arrives.</p>}
       </section>
-      <p class="disclaimer">Fertile days and predictions are estimates based on your logged cycles. They are not a reliable form of contraception.</p>
+      <p class="disclaimer">{pregnant ? 'The due date is an estimate. Only a small share of babies arrive on it.' : 'Fertile days and predictions are estimates based on your logged cycles. They are not a reliable form of contraception.'}</p>
     </div>
   );
 }

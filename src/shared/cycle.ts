@@ -45,10 +45,11 @@ export const SEX = ['None', 'Protected', 'Unprotected'] as const;
 export const ENERGY = ['Low', 'Medium', 'High'] as const;
 export const SPOT: [string, string][] = [['Pink', '#F2A1B6'], ['Red', '#C8102E'], ['Brown', '#8B5A2B'], ['Dark brown', '#4A2C1A']];
 
-export type DayType = 'period' | 'predicted' | 'fertile' | 'ovulation' | 'low' | 'spotting';
+export type DayType = 'period' | 'predicted' | 'fertile' | 'ovulation' | 'low' | 'spotting' | 'pregnancy' | 'due';
 export const TYPE_LABEL: Record<DayType, string> = {
   period: 'Period', predicted: 'Predicted period', fertile: 'Fertile window',
   ovulation: 'Ovulation (estimated)', low: 'Lower chance of pregnancy', spotting: 'Spotting',
+  pregnancy: 'Pregnancy', due: 'Due date',
 };
 
 export interface Period { start: number; end: number; len: number }
@@ -76,6 +77,12 @@ export interface Derived {
   fE: number;
   pred: number[];
   inPeriod: boolean;
+  /**
+   * 'pregnant' while a pregnancy is tracked, 'after' once it has ended but no
+   * period has been logged since, otherwise 'none'. Predictions are paused
+   * unless this is 'none'.
+   */
+  preg: 'none' | 'pregnant' | 'after';
   typeOf: (d: number) => DayType;
   fertOf: (d: number) => DayType;
   cycleDayOf: (d: number) => number | null;
@@ -87,8 +94,15 @@ export interface Derived {
  * up to the last six cycles. Ovulation is estimated 14 days before the next
  * period, with a fertile window from five days before to one day after.
  */
-export function derive(logs: Logs, S: Pick<Settings, 'cycleLength' | 'periodLength' | 'showFertile' | 'showPredictions'>, today: string): Derived {
+export function derive(
+  logs: Logs,
+  S: Pick<Settings, 'cycleLength' | 'periodLength' | 'showFertile' | 'showPredictions'> & Partial<Pick<Settings, 'pregStart' | 'pregEnd'>>,
+  today: string,
+): Derived {
   const t = dn(today);
+  // A tracked pregnancy, dated from the first day of the last period.
+  const pS = S.pregStart ? dn(S.pregStart) : null;
+  const pE = S.pregStart && S.pregEnd ? dn(S.pregEnd) : null;
   const keys = Object.keys(logs);
   const fk = keys.filter(k => logs[k]?.flow && logs[k].flow !== 'Spotting' && dn(k) <= t).map(dn).sort((a, b) => a - b);
   const sk = keys.filter(k => logs[k]?.flow === 'Spotting').map(dn);
@@ -102,7 +116,11 @@ export function derive(logs: Logs, S: Pick<Settings, 'cycleLength' | 'periodLeng
   periods.forEach(p => { p.len = p.end - p.start + 1; });
 
   const cl: number[] = [];
-  for (let i = 1; i < periods.length; i++) cl.push(periods[i].start - periods[i - 1].start);
+  // Leave out the gap that spans a pregnancy, so it doesn't skew the averages.
+  const spansPreg = (a: number, b: number) => pS != null && a <= pS + 14 && b > pS + 14;
+  for (let i = 1; i < periods.length; i++) {
+    if (!spansPreg(periods[i - 1].start, periods[i].start)) cl.push(periods[i].start - periods[i - 1].start);
+  }
   const avg = (a: number[]) => Math.round(a.reduce((x, y) => x + y, 0) / a.length);
   const r = cl.slice(-6);
   const avgCycle = r.length ? avg(r) : S.cycleLength;
@@ -115,25 +133,37 @@ export function derive(logs: Logs, S: Pick<Settings, 'cycleLength' | 'periodLeng
   const cycMax = r.length ? Math.max(...r) : null;
 
   const last = periods[periods.length - 1];
+  const preg: Derived['preg'] = pS == null ? 'none'
+    : pE == null ? 'pregnant'
+    : last && last.start > pE ? 'none' : 'after';
+  const paused = preg !== 'none';
   const start = last ? last.start : t;
   const cycleDay = t - start + 1;
-  const late = last ? Math.max(0, cycleDay - cycleLen) : 0;
+  const late = last && !paused ? Math.max(0, cycleDay - cycleLen) : 0;
   const nextStart = late > 0 ? t + 1 : start + cycleLen;
   const ov = nextStart - 14, fS = ov - 5, fE = ov + 1;
   const pred: number[] = [];
   for (let i = 0; i < 14; i++) pred.push(nextStart + i * cycleLen);
 
-  const all = periods.map(p => p.start).concat(last ? pred : []);
+  const all = periods.map(p => p.start).concat(last && !paused ? pred : []);
   const map = new Map<number, DayType>();
   if (last) {
     for (let i = 1; i < all.length; i++) {
+      if (spansPreg(all[i - 1], all[i])) continue;
       const o = all[i] - 14;
       for (let j = -5; j <= 1; j++) map.set(o + j, j === 0 ? 'ovulation' : 'fertile');
     }
-    pred.forEach(p => { for (let j = 0; j < periodLen; j++) map.set(p + j, 'predicted'); });
-    if (t - last.end <= 1 && last.len < periodLen) {
-      for (let j = last.len; j < periodLen; j++) { const d = last.start + j; if (d > t) map.set(d, 'predicted'); }
+    if (!paused) {
+      pred.forEach(p => { for (let j = 0; j < periodLen; j++) map.set(p + j, 'predicted'); });
+      if (t - last.end <= 1 && last.len < periodLen) {
+        for (let j = last.len; j < periodLen; j++) { const d = last.start + j; if (d > t) map.set(d, 'predicted'); }
+      }
     }
+  }
+  if (pS != null) {
+    const to = pE ?? t;
+    for (let d = pS; d <= to; d++) map.set(d, 'pregnancy');
+    if (pE == null) map.set(pS + 280, 'due');
   }
   const base = new Map(map);
   sk.forEach(d => { if (map.get(d) !== 'period') map.set(d, 'spotting'); });
@@ -153,14 +183,16 @@ export function derive(logs: Logs, S: Pick<Settings, 'cycleLength' | 'periodLeng
   const cycleDayOf = (d: number): number | null => {
     let s: number | null = null;
     for (const x of all) if (d >= x) s = x;
+    // No cycle days during a pregnancy, or after one until the next period.
+    if (s != null && pS != null && d >= pS && s <= pS + 14) return null;
     return s != null ? d - s + 1 : null;
   };
-  const inPeriod = !!last && cycleDay <= Math.max(periodLen, last.len) && t - last.end <= 1;
+  const inPeriod = !paused && !!last && cycleDay <= Math.max(periodLen, last.len) && t - last.end <= 1;
 
   return {
     t, hasData: !!last, periods, cl, cycMin, cycMax, cycCount: r.length, perCount: done.length,
     avgCycle, avgPeriod, cycleLen, periodLen, start, cycleDay, late, nextStart, ov, fS, fE, pred,
-    inPeriod, typeOf, fertOf, cycleDayOf,
+    inPeriod, preg, typeOf, fertOf, cycleDayOf,
   };
 }
 
@@ -191,6 +223,7 @@ export function summary(e: DayEntry | undefined, u: 'C' | 'F'): string[] {
   if (e.temp != null) out.push(cToUnit(e.temp, u));
   (e.mood || []).forEach(m => out.push(m));
   (e.symptoms || []).forEach(m => out.push(m));
+  for (const [k, v] of Object.entries(e.pregSymptoms || {})) out.push(k + ' · ' + (['', 'mild', 'moderate', 'severe'][v] || ''));
   if (e.mucus) out.push(e.mucus + ' mucus');
   if (e.energy) out.push(e.energy + ' energy');
   if (e.sleep != null) out.push(e.sleep + 'h sleep');

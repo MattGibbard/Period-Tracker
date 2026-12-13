@@ -2,9 +2,11 @@ import { useState } from 'preact/hooks';
 import { fmt, fmtLong, kd, ymd, plural, summary, TYPE_LABEL, type DayType } from '../../shared/cycle';
 import type { Ctx } from '../App';
 import { IconDrop, IconPlus, IconSliders, IconTarget } from '../icons';
+import { PregnancyToday } from './PregnancyToday';
 
 const RING: Record<DayType, string> = {
   spotting: 'var(--ring-low)', period: 'var(--rose)', predicted: 'var(--ring-pred)', fertile: 'var(--ring-fert)', ovulation: 'var(--sky)', low: 'var(--ring-low)',
+  pregnancy: 'var(--ring-low)', due: 'var(--ring-low)',
 };
 
 function greeting(name: string) {
@@ -25,6 +27,8 @@ export function Today({ ctx }: { ctx: Ctx }) {
       <button class="icon-btn" aria-label="Settings" onClick={() => ctx.go('settings')}><IconSliders /></button>
     </div>
   );
+
+  if (D.preg === 'pregnant') return <PregnancyToday ctx={ctx} header={header} />;
 
   // Phase and headline, as in the design.
   const tt = D.fertOf(t);
@@ -53,16 +57,19 @@ export function Today({ ctx }: { ctx: Ctx }) {
     </section>
   );
 
-  if (!D.hasData) {
+  if (!D.hasData || D.preg === 'after') {
+    const after = D.preg === 'after';
     return (
       <div class="screen">
         {header}
         <section class="card ring-card" style={{ textAlign: 'center' }}>
           <div class="logo" style={{ color: '#FFFFFF' }}><IconDrop size={34} /></div>
           <div>
-            <p class="headline">Welcome to Bloom</p>
+            <p class="headline">{after ? 'Period tracking is back on' : 'Welcome to Bloom'}</p>
             <p class="muted" style={{ marginTop: '6px', fontSize: '15px', lineHeight: 1.45 }}>
-              Add your most recent period and Bloom will start predicting your cycle. You can add older periods too, and the more you add, the better the estimates get.
+              {after
+                ? 'Log your first period when it comes and Bloom will start predicting again. It can take a while for periods to return, so there’s no rush.'
+                : 'Add your most recent period and Bloom will start predicting your cycle. You can add older periods too, and the more you add, the better the estimates get.'}
             </p>
           </div>
           <button class="btn-primary" onClick={ctx.openPastPeriod}><IconPlus />Add a period</button>
@@ -109,6 +116,7 @@ export function Today({ ctx }: { ctx: Ctx }) {
         <div style={{ textAlign: 'center' }}>
           <p class="headline">{headline}</p>
           <p class="eyebrow" style={{ marginTop: '4px' }}>Next period expected {fmt(D.nextStart)}</p>
+          {D.late > 0 && <button class="btn-link" onClick={() => ctx.openPregnancy('start')}>Pregnant? Start pregnancy tracking</button>}
         </div>
       </section>
 

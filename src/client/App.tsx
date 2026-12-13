@@ -7,6 +7,7 @@ import { Calendar } from './screens/Calendar';
 import { Log } from './screens/Log';
 import { Login } from './screens/Login';
 import { PastPeriodSheet } from './screens/PastPeriodSheet';
+import { PregnancySheet } from './screens/PregnancySheet';
 import { SettingsScreen } from './screens/Settings';
 import { Today } from './screens/Today';
 import { checkSession, getAuth, getLogs, getSettings, getVersion, startBackgroundSync, subscribe } from './store';
@@ -25,6 +26,8 @@ export interface Ctx {
   setLogKey: (k: string) => void;
   flash: (msg: string) => void;
   openPastPeriod: () => void;
+  /** Opens the sheet that starts or ends pregnancy tracking. */
+  openPregnancy: (kind: 'start' | 'end') => void;
 }
 
 function useStore() {
@@ -56,6 +59,7 @@ export function App() {
   const [logKey, setLogKey] = useState(tk);
   const [toast, setToast] = useState('');
   const [sheet, setSheet] = useState(false);
+  const [pregSheet, setPregSheet] = useState<'start' | 'end' | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout>>();
 
   useEffect(() => {
@@ -68,11 +72,15 @@ export function App() {
 
   const auth = getAuth();
   if (auth === 'checking') return <div class="app" />;
+  if (auth !== 'signed-in') delete document.documentElement.dataset.mode;
   if (auth !== 'signed-in') return <Login notConfigured={auth === 'not-configured'} />;
 
   const logs = getLogs();
   const S = getSettings();
   const D = derive(logs, S, tk);
+  // Pregnancy mode swaps the rose accent for plum (see styles.css).
+  if (D.preg === 'pregnant') document.documentElement.dataset.mode = 'pregnancy';
+  else delete document.documentElement.dataset.mode;
 
   const go = (s: Screen) => {
     if (s === 'log') setLogKey(tk);
@@ -88,6 +96,7 @@ export function App() {
     logs, S, D, tk, t: dn(tk), go, logKey, setLogKey, flash,
     openLog: (date: string) => { setLogKey(date); setScreen('log'); window.scrollTo(0, 0); },
     openPastPeriod: () => setSheet(true),
+    openPregnancy: kind => setPregSheet(kind),
   };
 
   const navBtn = (s: Screen, label: string, Icon: () => preact.JSX.Element) => (
@@ -104,6 +113,7 @@ export function App() {
       </main>
       {toast && <div class="toast" role="status">{toast}</div>}
       {sheet && <PastPeriodSheet ctx={ctx} onClose={() => setSheet(false)} />}
+      {pregSheet && <PregnancySheet ctx={ctx} kind={pregSheet} onClose={() => setPregSheet(null)} />}
       <nav class="nav" aria-label="Main">
         {navBtn('today', 'Today', NavToday)}
         {navBtn('calendar', 'Calendar', NavCal)}
