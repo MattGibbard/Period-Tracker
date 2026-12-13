@@ -35,6 +35,11 @@
   --ring-fert: #BFDDEB;
   --low-border: #D9CDD3;
   --focus: #9C82C4;
+  /* Period colour stays the same in pregnancy mode, where --rose turns plum. */
+  --period: #C23B5C;
+  --preg: #7B4C9E;
+  --preg-ink: #5B3478;
+  --preg-pale: #EEE5F6;
   --nav-h: 82px;
   --safe-b: env(safe-area-inset-bottom, 0px);
   --safe-t: env(safe-area-inset-top, 0px);
@@ -54,6 +59,7 @@
     --seg-ink: #C3B3BD; --seg-on: #4A3C45; --switch-off: #5A4A54; --strong-bg: #F4EBEF; --strong-ink: #241C24;
     --spot-border: #9C4E63; --ring-low: #3A2F37; --ring-pred: #7A3A4E; --ring-fert: #2D5A70; --low-border: #5A4A54;
     --focus: #B9A2E0;
+    --preg-ink: #D6BFEB; --preg-pale: #33273F;
     color-scheme: dark;
    }
 }
@@ -67,6 +73,7 @@
     --seg-ink: #C3B3BD; --seg-on: #4A3C45; --switch-off: #5A4A54; --strong-bg: #F4EBEF; --strong-ink: #241C24;
     --spot-border: #9C4E63; --ring-low: #3A2F37; --ring-pred: #7A3A4E; --ring-fert: #2D5A70; --low-border: #5A4A54;
     --focus: #B9A2E0;
+    --preg-ink: #D6BFEB; --preg-pale: #33273F;
     color-scheme: dark;
    }
 
@@ -148,7 +155,7 @@ h1, h2, h3, p { margin: 0; }
 .list-row:last-child { border-bottom: none; }
 .dot { width: 12px; height: 12px; border-radius: 50%; flex: none; }
 .dot.pred { border: 2px dashed var(--rose); background: var(--rose-pale); }
-.dot.past { background: var(--rose); }
+.dot.past { background: var(--period); }
 .tile { border-radius: 16px; padding: 12px 14px; }
 .tile.rose { background: var(--rose-soft); }
 .tile.sky { background: var(--sky-soft); }
@@ -164,32 +171,38 @@ h1, h2, h3, p { margin: 0; }
   position: relative; width: 100%; aspect-ratio: 1; border-radius: 50%; display: flex; align-items: center; justify-content: center;
   font-size: 15px; font-weight: 800; cursor: pointer; padding: 0; border: none; background: transparent;
 }
-.cell.period { background: var(--rose); color: #FFFFFF; }
+.cell.period { background: var(--period); color: #FFFFFF; }
 .cell.spotting { background: var(--rose-soft); color: var(--rose-ink); border: 2px solid var(--spot-border); }
 .cell.predicted { background: var(--rose-pale); color: var(--rose-ink); border: 2px dashed var(--rose); }
 .cell.fertile { background: var(--sky-pale); color: var(--sky-ink); }
 .cell.ovulation { background: var(--sky); color: #FFFFFF; }
 .cell.low { color: var(--ink); }
+.cell.pregnancy { background: var(--preg-pale); color: var(--preg-ink); }
+.cell.due { background: var(--preg); color: #FFFFFF; }
 .cell.out { opacity: 0.35; }
 .cell.today { outline: 2.5px solid var(--ink); outline-offset: 2px; }
 .cell.sel { box-shadow: 0 0 0 3px var(--card), 0 0 0 6px var(--focus); }
-.cell .heart { position: absolute; bottom: 3px; left: 50%; margin-left: -4.5px; fill: var(--rose); }
+.cell .heart { position: absolute; bottom: 3px; left: 50%; margin-left: -4.5px; fill: var(--period); }
 .cell.period .heart, .cell.ovulation .heart { fill: #FFFFFF; }
 .legend { display: flex; flex-wrap: wrap; gap: 8px 14px; margin-top: 16px; }
 .legend span { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; color: var(--muted-2); }
 .swatch { width: 14px; height: 14px; border-radius: 50%; display: inline-block; flex: none; }
-.swatch.period { background: var(--rose); }
+.swatch.period { background: var(--period); }
 .swatch.spotting { background: var(--rose-soft); border: 2px solid var(--spot-border); }
 .swatch.predicted { background: var(--rose-pale); border: 2px dashed var(--rose); }
 .swatch.fertile { background: var(--sky-pale); }
 .swatch.ovulation { background: var(--sky); }
+.swatch.pregnancy { background: var(--preg-pale); }
+.swatch.due { background: var(--preg); }
 .swatch.low { background: var(--card); border: 1.5px solid var(--low-border); }
 .badge { padding: 6px 12px; border-radius: 999px; font-size: 13px; font-weight: 800; white-space: nowrap; }
-.badge.period { background: var(--rose); color: #FFFFFF; }
+.badge.period { background: var(--period); color: #FFFFFF; }
 .badge.spotting { background: var(--rose-soft); color: var(--rose-ink); }
 .badge.predicted { background: var(--rose-pale); color: var(--rose-ink); }
 .badge.fertile { background: var(--sky-pale); color: var(--sky-ink); }
 .badge.ovulation { background: var(--sky); color: #FFFFFF; }
+.badge.pregnancy { background: var(--preg-pale); color: var(--preg-ink); }
+.badge.due { background: var(--preg); color: #FFFFFF; }
 .badge.low { background: var(--well); color: var(--muted-2); }
 .disclaimer { margin: 0 6px; font-size: 12px; line-height: 1.5; color: var(--muted); }
 
@@ -276,3 +289,31 @@ textarea.field { min-height: 84px; height: auto; padding: 12px; border-radius: 1
 .sync-dot.wait { background: #C98A1B; }
 
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); border: 0; }
+
+/* Pregnancy mode: same look, plum accent instead of rose. */
+:root[data-mode='pregnancy'] {
+  --rose: #7B4C9E; --rose-ink: #5B3478; --rose-soft: #F4EEF9; --rose-pale: #EEE5F6;
+  --accent-text: #7B4C9E; --flow-bg: #F7F2FB; --flow-border: #E7DCF0; --ring-pred: #D9C6EA;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-mode='pregnancy']:not([data-theme='light']) {
+    --rose-ink: #D6BFEB; --rose-soft: #2E2438; --rose-pale: #33273F; --accent-text: #C7A6E6;
+    --flow-bg: #2B2133; --flow-border: #43334F; --ring-pred: #5A3F73;
+  }
+}
+:root[data-mode='pregnancy'][data-theme='dark'] {
+  --rose-ink: #D6BFEB; --rose-soft: #2E2438; --rose-pale: #33273F; --accent-text: #C7A6E6;
+  --flow-bg: #2B2133; --flow-border: #43334F; --ring-pred: #5A3F73;
+}
+
+/* Pregnancy */
+.week-nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.size-line { font-size: 19px; font-weight: 900; margin-top: 12px; }
+.points { margin: 8px 0 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; font-size: 15px; line-height: 1.45; }
+.points li::marker { color: var(--rose); }
+.sev-row { display: flex; flex-direction: column; gap: 8px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.sev-row:last-child { border-bottom: none; }
+.sev-row .seg { min-height: 36px; font-size: 13px; }
+.chip.removable { border-style: dashed; }
+.add-row { display: flex; gap: 8px; margin-top: 12px; }
+.add-row .field { margin-top: 0; flex: 1; min-width: 0; }

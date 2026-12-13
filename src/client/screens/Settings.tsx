@@ -1,5 +1,6 @@
-import { useState } from 'preact/hooks';
-import { plural } from '../../shared/cycle';
+import { useEffect, useState } from 'preact/hooks';
+import { dn, fmt, fmtLong, plural } from '../../shared/cycle';
+import { dueDate, pregDay, weeksDays } from '../../shared/pregnancy';
 import type { Settings } from '../../shared/types';
 import type { Ctx } from '../App';
 import { enablePush, sendTestPush } from '../push';
@@ -43,7 +44,7 @@ export function SettingsScreen({ ctx }: { ctx: Ctx }) {
   );
 
   // Turning a reminder on also sets up notifications on this device.
-  const reminder = async (key: 'remindPeriod' | 'remindLog' | 'remindPill') => {
+  const reminder = async (key: 'remindPeriod' | 'remindLog' | 'remindPill' | 'remindPregWeek') => {
     if (S[key]) { updateSettings({ [key]: false }); return; }
     setBusy(true);
     const r = await enablePush();
@@ -56,7 +57,41 @@ export function SettingsScreen({ ctx }: { ctx: Ctx }) {
     ctx.flash('Couldn’t set up reminders. Try again online.');
   };
 
-  const anyReminder = S.remindPeriod || S.remindLog || S.remindPill;
+  const pregnant = D.preg === 'pregnant';
+  const anyReminder = (S.remindPeriod && !pregnant) || S.remindLog || S.remindPill || (S.remindPregWeek && pregnant);
+  const [pregDate, setPregDate] = useState(S.pregStart);
+  useEffect(() => setPregDate(S.pregStart), [S.pregStart]);
+  const pregDateOk = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v) && dn(v) <= ctx.t && ctx.t - dn(v) <= 44 * 7;
+
+  const pregnancyCard = (
+    <section class="card">
+      <h2 class="h2">Pregnancy</h2>
+      {pregnant ? (
+        <>
+          <p class="small muted" style={{ marginTop: '4px' }}>
+            {weeksDays(pregDay(S.pregStart, ctx.t).days)} pregnant · due {fmtLong(dueDate(S.pregStart))}
+          </p>
+          <label for="preg-lmp" class="label" style={{ marginTop: '14px', fontSize: '15px' }}>First day of your last period</label>
+          <input id="preg-lmp" class="field" type="date" value={pregDate} max={ctx.tk}
+            onInput={ev => setPregDate((ev.target as HTMLInputElement).value)}
+            onBlur={() => { if (pregDate !== S.pregStart && pregDateOk(pregDate)) { updateSettings({ pregStart: pregDate }); ctx.flash('Due date updated'); } else setPregDate(S.pregStart); }} />
+          <p class="small muted" style={{ marginTop: '8px' }}>Your due date and weeks are worked out from this day.</p>
+          <button class="btn-outline" style={{ width: '100%', marginTop: '14px' }} onClick={() => ctx.openPregnancy('end')}>End pregnancy tracking</button>
+        </>
+      ) : (
+        <>
+          <p class="small muted" style={{ marginTop: '4px' }}>Follow your baby’s size and development week by week, and log symptoms and notes.</p>
+          <button class="btn-outline" style={{ width: '100%', marginTop: '14px' }} onClick={() => ctx.openPregnancy('start')}>Start pregnancy tracking</button>
+          {D.preg === 'after' && (
+            <p class="small muted" style={{ marginTop: '10px' }}>
+              Pregnancy tracking ended {fmt(dn(S.pregEnd))}.{' '}
+              <button class="btn-link" style={{ padding: 0, fontSize: '13px' }} onClick={() => { updateSettings({ pregEnd: '', pregOutcome: '' }); ctx.flash('Pregnancy tracking is back on'); }}>Undo</button>
+            </p>
+          )}
+        </>
+      )}
+    </section>
+  );
 
   return (
     <div class="screen tight">
@@ -69,7 +104,9 @@ export function SettingsScreen({ ctx }: { ctx: Ctx }) {
           onBlur={() => { if (name.trim() !== S.name) updateSettings({ name: name.trim() }); }} />
       </section>
 
-      <section class="card">
+      {pregnant && pregnancyCard}
+
+      {!pregnant && <section class="card">
         <h2 class="h2">Your cycle</h2>
         <p class="small muted" style={{ marginTop: '4px' }}>Estimated automatically, nothing to set</p>
         <div class="grid2" style={{ gap: '10px', marginTop: '14px' }}>
@@ -93,9 +130,9 @@ export function SettingsScreen({ ctx }: { ctx: Ctx }) {
             ? 'Worked out from your last ' + plural(D.cycCount, 'cycle') + ' and updated each time you log a new period.'
             : 'Log your next couple of periods and Bloom will start learning your rhythm. Until then it uses a typical 28-day cycle.'}
         </p>
-      </section>
+      </section>}
 
-      <section class="card">
+      {!pregnant && <section class="card">
         <h2 class="h2">Tracking</h2>
         {tg('trackTemp', 'Track temperature', 'Optional basal body temperature')}
         {tg('showFertile', 'Show fertile window', 'Colour fertile days on the calendar')}
@@ -107,7 +144,9 @@ export function SettingsScreen({ ctx }: { ctx: Ctx }) {
             <button class={`seg${S.unit === 'F' ? ' on' : ''}`} aria-pressed={S.unit === 'F'} onClick={() => updateSettings({ unit: 'F' })}>°F</button>
           </div>
         </div>
-      </section>
+      </section>}
+
+      {!pregnant && pregnancyCard}
 
       <section class="card">
         <h2 class="h2">Appearance</h2>
@@ -121,7 +160,9 @@ export function SettingsScreen({ ctx }: { ctx: Ctx }) {
 
       <section class="card" aria-busy={busy}>
         <h2 class="h2">Reminders</h2>
-        <Toggle label="Period due" sub="2 days before, 9:00 am" on={S.remindPeriod} onToggle={() => reminder('remindPeriod')} />
+        {pregnant
+          ? <Toggle label="Weekly pregnancy update" sub="9:00 am on the first day of each new week" on={S.remindPregWeek} onToggle={() => reminder('remindPregWeek')} />
+          : <Toggle label="Period due" sub="2 days before, 9:00 am" on={S.remindPeriod} onToggle={() => reminder('remindPeriod')} />}
         <Toggle label="Daily check-in" sub="8:00 pm, if you haven’t logged that day" on={S.remindLog} onToggle={() => reminder('remindLog')} />
         <Toggle label="Pill or medication" sub="Daily at a time you choose" on={S.remindPill} onToggle={() => reminder('remindPill')}>
           {S.remindPill && (
@@ -142,7 +183,7 @@ export function SettingsScreen({ ctx }: { ctx: Ctx }) {
 
       <section class="card">
         <h2 class="h2">Privacy</h2>
-        {tg('discreet', 'Discreet notifications', 'No cycle details on the lock screen')}
+        {tg('discreet', 'Discreet notifications', pregnant ? 'No pregnancy or cycle details on the lock screen' : 'No cycle details on the lock screen')}
       </section>
 
       <section class="card" style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>

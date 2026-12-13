@@ -1,4 +1,5 @@
 import { derive, dn, isEmpty, todayKey } from '../shared/cycle';
+import { isPregnant, pregDay } from '../shared/pregnancy';
 import type { Settings } from '../shared/types';
 import { getMeta, loadAll, setMeta, type Env } from './db';
 import { generateVapidKeys, sendPush, type PushMessage, type VapidKeys } from './webpush';
@@ -38,8 +39,15 @@ export function dueReminders(S: Settings, logs: Parameters<typeof derive>[0], no
 
   if (S.remindPeriod && inWindow(9 * 60)) {
     const D = derive(logs, S, date);
-    if (D.hasData && D.late === 0 && D.nextStart - dn(date) === 2) {
+    if (D.hasData && D.preg === 'none' && D.late === 0 && D.nextStart - dn(date) === 2) {
       out.push({ key: `period:${date}`, tag: 'period', title: 'Bloom', body: S.discreet ? generic : 'Your period is due in 2 days.' });
+    }
+  }
+  if (S.remindPregWeek && isPregnant(S) && inWindow(9 * 60)) {
+    const p = pregDay(S.pregStart, dn(date));
+    if (p.days > 0 && p.day === 0 && p.week >= 4 && p.week <= 42) {
+      out.push({ key: `preg:${date}`, tag: 'preg', title: 'Bloom', url: '/?screen=today',
+        body: S.discreet ? generic : `You’re ${p.week} weeks pregnant today. See what’s new this week.` });
     }
   }
   if (S.remindLog && inWindow(20 * 60) && isEmpty(logs[date])) {
